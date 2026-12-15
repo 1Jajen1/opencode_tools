@@ -14,16 +14,39 @@ supplies the missing piece and treats its own injected text as that request.
 
 ## Install
 
-The plugin is discovered from the global config directory, so only a symlink is
-needed:
+Clone the repo somewhere stable, then link the `plan-canvas` directory into the
+global plugin directory. On Linux and macOS:
 
 ```sh
-ln -s ~/workspace/lab/tools/opencode-plan-canvas ~/.config/opencode/plugins/plan-canvas
+git clone git@github.com:1Jajen1/opencode_tools.git ~/workspace/opencode_tools
+ln -s ~/workspace/opencode_tools/plan-canvas ~/.config/opencode/plugins/plan-canvas
 ```
 
-No `opencode.jsonc` entry is required: the directory is discovered as a
-plugin package (`index.ts`) and its TUI part (`tui.tsx`) loads in the terminal.
-To pass options, list the plugin explicitly instead:
+On Windows a symlink needs Developer Mode or an admin shell, so use a directory
+junction instead (a normal user can create one):
+
+```powershell
+git clone git@github.com:1Jajen1/opencode_tools.git $HOME\opencode_tools
+cmd /c mklink /J "%USERPROFILE%\.config\opencode\plugins\plan-canvas" "%USERPROFILE%\opencode_tools\plan-canvas"
+```
+
+If linking is awkward, skip it: point the config at the directory directly and
+nothing else changes. Relative paths resolve from the config file, and the
+directory form lets you pass options:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "~/opencode_tools/plan-canvas",
+      "options": { "carry": true, "maxBytes": 8000 }
+    }
+  ]
+}
+```
+
+Without an explicit entry the directory is discovered as a plugin package
+(`index.ts`) and its TUI part (`tui.tsx`) loads in the terminal.
 
 ```jsonc
 {

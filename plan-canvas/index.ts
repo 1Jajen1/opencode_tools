@@ -11,11 +11,15 @@
 // message. Everything earlier stays in the provider prompt cache, and nothing
 // is persisted into history, so the canvas cannot go stale or duplicate.
 //
-// Source lives in the lab repo (tools/opencode-plan-canvas) and is symlinked
-// into ~/.config/opencode/plugins/plan-canvas, like the SearXNG plugin.
+// Source lives in its own repo (github.com/1Jajen1/opencode_tools) and is linked
+// into ~/.config/opencode/plugins/plan-canvas.
+//
+// The default root must stay in step with the built-in plan agent, which only
+// allows edits under <home>/.opencode/plan. `homedir()` resolves to the Windows
+// profile directory too, so the same path works there.
 //
 // Options (all optional):
-//   root      canvas directory, default ~/.opencode/plan
+//   root      canvas directory, default <home>/.opencode/plan
 //   maxBytes  size cap for the injected block, default 8000
 //   carry     also inject for non-plan agents when a canvas exists, default true
 
