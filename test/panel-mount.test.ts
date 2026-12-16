@@ -11,42 +11,62 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 // The panel's render-body guard, extracted. Returns the loads it triggered.
+// The key is session plus canvas path: picking another canvas in the sidebar
+// must reload, re-rendering the same one must not.
 function guard() {
-  const loads: Array<string | undefined> = []
+  const loads: Array<[string | undefined, string]> = []
   let loaded: string | undefined
-  const visit = (sessionID: string | undefined) => {
-    if (sessionID === loaded) return
-    loaded = sessionID
-    loads.push(sessionID)
+  const visit = (sessionID: string | undefined, path: string) => {
+    const key = `${sessionID ?? ""}\u0000${path}`
+    if (key === loaded) return
+    loaded = key
+    loads.push([sessionID, path])
   }
   return { loads, visit }
 }
 
 test("a panel opened with a session already selected loads it", () => {
   const { loads, visit } = guard()
-  visit("ses_first")
-  assert.deepEqual(loads, ["ses_first"], "the open path must load, not wait for a change")
+  visit("ses_first", "plan.md")
+  assert.deepEqual(loads, [["ses_first", "plan.md"]], "the open path must load, not wait for a change")
 })
 
 test("re-rendering the same session does not reload", () => {
   const { loads, visit } = guard()
-  visit("ses_first")
-  visit("ses_first")
-  visit("ses_first")
-  assert.deepEqual(loads, ["ses_first"])
+  visit("ses_first", "plan.md")
+  visit("ses_first", "plan.md")
+  visit("ses_first", "plan.md")
+  assert.deepEqual(loads, [["ses_first", "plan.md"]])
 })
 
 test("switching sessions loads the new one once", () => {
   const { loads, visit } = guard()
-  visit("ses_first")
-  visit("ses_second")
-  visit("ses_second")
-  assert.deepEqual(loads, ["ses_first", "ses_second"])
+  visit("ses_first", "plan.md")
+  visit("ses_second", "plan.md")
+  visit("ses_second", "plan.md")
+  assert.deepEqual(loads, [
+    ["ses_first", "plan.md"],
+    ["ses_second", "plan.md"],
+  ])
+})
+
+test("picking another canvas in the same session loads it", () => {
+  const { loads, visit } = guard()
+  visit("ses_first", "plan.md")
+  visit("ses_first", "analysis.md")
+  visit("ses_first", "analysis.md")
+  assert.deepEqual(loads, [
+    ["ses_first", "plan.md"],
+    ["ses_first", "analysis.md"],
+  ])
 })
 
 test("closing the panel clears the canvas", () => {
   const { loads, visit } = guard()
-  visit("ses_first")
-  visit(undefined)
-  assert.deepEqual(loads, ["ses_first", undefined])
+  visit("ses_first", "plan.md")
+  visit(undefined, "plan.md")
+  assert.deepEqual(loads, [
+    ["ses_first", "plan.md"],
+    [undefined, "plan.md"],
+  ])
 })

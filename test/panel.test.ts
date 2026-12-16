@@ -33,6 +33,43 @@ const theme = {
   syntax: { keyword: rgba(187, 154, 247) },
 }
 
+test("the panel draws a mermaid fence through the host's code-block renderer", async () => {
+  // The mermaid plugin registers a code-block renderer for `mermaid` on the
+  // host, which covers every markdown renderable, including this panel. That is
+  // the only thing plan-canvas relies on for diagrams, so it is pinned here: a
+  // fence must reach renderBlock as a fenced block, not as prose, and must keep
+  // its body available to the renderer.
+  const setup = await createTestRenderer({ width: 60, height: 14 })
+  try {
+    const renderer = setup.renderer as unknown as {
+      nativeScene: unknown
+      root: { add: (el: unknown) => void }
+    }
+    const style = SyntaxStyle.fromTheme(markdownTheme(theme as never), renderer.nativeScene as never)
+    // `lang`/`info` are the parser's language field; `text` is the fence body.
+    const seen: Array<{ lang: string; text: string; closed?: boolean }> = []
+    renderer.root.add(
+      new MarkdownRenderable(renderer as never, {
+        id: "canvas-diagram",
+        content: "# Plan canvas\n\n## Goal\n\nsee the flow\n\n```mermaid\ngraph TD\n  A[Start] --> B[End]\n```\n",
+        syntaxStyle: style,
+        renderBlock: ((block: { lang?: string; info?: string; text: string; closed?: boolean }) => {
+          seen.push({ lang: block.lang ?? block.info ?? "", text: block.text, closed: block.closed })
+          return undefined
+        }) as never,
+      }),
+    )
+    await setup.renderOnce()
+
+    const fence = seen.find((block) => block.lang.toLowerCase() === "mermaid")
+    assert.ok(fence, "the fence must reach renderBlock as a mermaid block")
+    assert.match(fence.text, /graph TD/, "the renderer must receive the diagram source")
+    assert.equal(fence.closed, true, "a closed fence must say so, or it renders as code")
+  } finally {
+    await setup.dispose()
+  }
+})
+
 test("the panel's markdown renders with themed styles, not flat text", async () => {
   const setup = await createTestRenderer({ width: 50, height: 10 })
   try {
