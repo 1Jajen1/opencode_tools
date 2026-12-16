@@ -115,6 +115,13 @@ opencode api post /api/rpc/plan-canvas/read --data '{"input":{"sessionID":"ses_�
 The model creates and maintains the file with its normal `write`/`edit` tools.
 Only these sections are injected; the rest of the file stays on disk.
 
+When the view leaves anything out — more than 20 open items, more than the last
+3 decisions, a shortened goal or next move, or a block that hits `maxBytes` — a
+`Partial view — …` line above the sections names what is missing and points at
+the file. A canvas that fits gets no such line, so a short view never reads as a
+complete one. Every cut is truncated with the same "read the file for the rest"
+phrase.
+
 ```md
 # Plan canvas
 ## Goal
@@ -129,10 +136,28 @@ Only these sections are injected; the rest of the file stays on disk.
 ## Verify
 
 ```sh
+pnpm install
+pnpm check              # typecheck + tests
+pnpm typecheck          # tsc --strict over every plugin in this repo
+pnpm test               # view logic and panel rendering
+```
+
+The plugin directories themselves stay dependency-free: OpenCode loads their
+source directly, and the root `package.json` only exists to type-check and test
+them against real `@opencode/plugin` types.
+
+`test/view.test.ts` covers what the injected block shows and what it admits to
+omitting. `test/panel.test.ts` renders the panel's markdown through a headless
+renderer and fails if it comes out as flat text, which is what an empty
+`SyntaxStyle` produces.
+
+```sh
 # start a plan session, then check the model was told to create the canvas
 opencode run --agent plan "Plan: ..."
 ls ~/.opencode/plan
 ```
 
 Plugin errors never fail a model call; they are logged to the OpenCode server
-log with a `[plan-canvas]` prefix.
+log with a `[plan-canvas]` prefix. A canvas whose view had to be cut is logged
+too, so a report of a truncated canvas can be checked against the file's size
+instead of the model's prose.
