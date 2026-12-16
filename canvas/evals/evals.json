@@ -1,0 +1,29 @@
+{
+  "skill_name": "canvas",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "Compare the three caching strategies used in this repo's cache modules (src/cache/) and tell me which one we should standardise on. I care about correctness under concurrent writes most, then how much code we'd have to touch.",
+      "expected_output": "A markdown canvas under the session canvas dir comparing the strategies (table and/or mermaid diagram), plus a short chat message with the recommendation and a one-line pointer to the canvas.",
+      "files": []
+    },
+    {
+      "id": 1,
+      "prompt": "Read through the plugin packages in ~/workspace/opencode_tools (plan-canvas, canvas-kit, mermaid, open-editor) and explain to me how a plugin actually gets loaded, what each package contributes, and where the shared pieces live. Take your time, I want something I can come back to.",
+      "expected_output": "A multi-section markdown canvas in the session canvas dir explaining plugin loading, with a diagram of the load path, plus a chat summary pointing at it.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "What does the clamp() function in plan-canvas/view.ts do?",
+      "expected_output": "A short chat answer only. No canvas file should be written.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Earlier you went through the opencode_tools repo and told me about the plugins. Can you turn all that into something I can keep and flip through later?",
+      "expected_output": "A canvas built from the material already gathered earlier in the session, placed in the session canvas dir, with a pointer in chat.",
+      "files": []
+    }
+  ]
+}
