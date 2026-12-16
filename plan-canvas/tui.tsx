@@ -12,7 +12,7 @@
 // backup for a missed poll (panel not focused, server unreachable at the time).
 
 import { Plugin, usePlugin } from "@opencode/plugin/tui"
-import { SyntaxStyle } from "@opentui/core"
+import { SyntaxStyle, TextAttributes } from "@opentui/core"
 import { join } from "node:path"
 import { homedir } from "node:os"
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
@@ -22,6 +22,8 @@ import type { Summary } from "../canvas-kit/summary.ts"
 import { markdownTheme } from "./panel-theme"
 import { canvasLabel } from "./path"
 import { PlanCanvasRpc } from "./rpc"
+import { canvasTree } from "./tree"
+import type { CanvasRow } from "./tree"
 import { awaitingLine, hasContent, statusLine, statusLines, summaryLine } from "./view"
 import { pollCanvas } from "./watch"
 
@@ -252,44 +254,82 @@ function SidebarCanvasList(props: { sessionID?: string; onOpen: (path: string) =
   // rather than guessed, so a themed or resized sidebar still fits.
   const [room, setRoom] = createSignal(28)
 
+  // Which folders are open. Empty is the collapsed start, the same default the
+  // directory-tree plugin uses: the root shows its own entries, and a folder
+  // hides its contents until it is clicked.
+  const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set())
+  const toggle = (path: string) =>
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
+      return next
+    })
+
+  // Rows are derived, not stored: `canvases` changes when the store reloads and
+  // `expanded` when a folder is toggled, and both must re-run through the tree.
+  const rows = (): readonly CanvasRow[] => canvasTree(canvases().map((canvas) => canvas.path), expanded(), PLAN)
+  // Nesting is two spaces per level, like the directory-tree plugin. The marker
+  // stays inside `fit` so a deep row ellipsises its name, not its indent.
+  const base = (row: CanvasRow) => "  ".repeat(row.depth)
+  const marker = (row: CanvasRow): string => (row.kind === "dir" ? (expanded().has(row.path) ? "▾ " : "▸ ") : "")
+  const indent = (row: CanvasRow) => `  ${base(row)}`
+
   // Nothing at all for a session without canvases: the header titles a list, and
   // an empty `Canvas` header would claim a section with nothing under it.
   return (
     <Show when={canvases().length > 0}>
-      <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
-        <text fg={context.theme.text.muted} wrapMode="none">
+      {/* No own padding: the host sidebar already pads its content, so any
+          extra left margin would shift the block off the headings beside it. */}
+      <box flexDirection="column" flexShrink={0}>
+        {/* The host's own sidebar headings (`Context`, `MCP`, `Todo`) are
+            text.base and bold; the canvas block matches them instead of drawing
+            its own surface. */}
+        <text fg={context.theme.text.base} attributes={TextAttributes.BOLD} wrapMode="none">
           {fit("Canvas", room())}
         </text>
-        <For each={canvases()}>
-          {(canvas) => (
-            <box onMouseDown={() => props.onOpen(canvas.path)}>
-              <text fg={context.theme.text.muted} wrapMode="none">
-                {/* A canvas that handed the turn back to the user is marked
-                    with `?` instead of `●`, so a waiting plan is visible at a
-                    glance without opening anything. */}
-                {fit(`${awaitingOf(canvas.path) ? "?" : "●"} ${label(canvas.path)}`, room())}
-              </text>
-              {/* What is left at a glance, so a parked plan can be told from one
-                  still moving without opening the panel. Each count gets its own
-                  line: the sidebar is ~28 columns wide and a combined line would
-                  clip mid-count. The wait sits below the counts, since the turn
-                  being the user's is no reason to hide how much work is left. */}
-              <Show when={linesOf(canvas.path)?.items}>
-                <text fg={context.theme.text.faint ?? context.theme.text.muted} wrapMode="none">
-                  {fit(`  ${linesOf(canvas.path)?.items}`, room())}
+        <For each={rows()}>
+          {(row) => (
+            <Show
+              when={row.kind === "dir"}
+              fallback={
+                <box onMouseDown={() => props.onOpen(row.path)}>
+                  <text fg={context.theme.text.base} wrapMode="none">
+                    {/* A canvas that handed the turn back to the user is marked
+                        with `?` instead of `●`, so a waiting plan is visible at a
+                        glance without opening anything. */}
+                    {fit(`${base(row)}${awaitingOf(row.path) ? "?" : "●"} ${row.name}`, room())}
+                  </text>
+                  {/* What is left at a glance, so a parked plan can be told from
+                      one still moving without opening the panel. Each count gets
+                      its own line: the sidebar is ~28 columns wide and a combined
+                      line would clip mid-count. The wait sits below the counts,
+                      since the turn being the user's is no reason to hide how
+                      much work is left. */}
+                  <Show when={linesOf(row.path)?.items}>
+                    <text fg={context.theme.text.faint ?? context.theme.text.muted} wrapMode="none">
+                      {fit(`${indent(row)}${linesOf(row.path)?.items}`, room())}
+                    </text>
+                  </Show>
+                  <Show when={linesOf(row.path)?.decisions}>
+                    <text fg={context.theme.text.faint ?? context.theme.text.muted} wrapMode="none">
+                      {fit(`${indent(row)}${linesOf(row.path)?.decisions}`, room())}
+                    </text>
+                  </Show>
+                  <Show when={awaitingOf(row.path)}>
+                    <text fg={context.theme.text.faint ?? context.theme.text.muted} wrapMode="none">
+                      {fit(`${indent(row)}${awaitingOf(row.path)}`, room())}
+                    </text>
+                  </Show>
+                </box>
+              }
+            >
+              <box onMouseDown={() => toggle(row.path)}>
+                <text fg={context.theme.text.formfield.selected} wrapMode="none">
+                  {fit(`${base(row)}${marker(row)}${row.name}`, room())}
                 </text>
-              </Show>
-              <Show when={linesOf(canvas.path)?.decisions}>
-                <text fg={context.theme.text.faint ?? context.theme.text.muted} wrapMode="none">
-                  {fit(`  ${linesOf(canvas.path)?.decisions}`, room())}
-                </text>
-              </Show>
-              <Show when={awaitingOf(canvas.path)}>
-                <text fg={context.theme.text.faint ?? context.theme.text.muted} wrapMode="none">
-                  {fit(`  ${awaitingOf(canvas.path)}`, room())}
-                </text>
-              </Show>
-            </box>
+              </box>
+            </Show>
           )}
         </For>
       </box>
