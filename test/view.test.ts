@@ -23,6 +23,29 @@ function canvas(items = 2, decisions = 1, goal = "do the thing") {
 
 const partial = (block: string) => block.split("\n").find((line) => line.startsWith("Partial view"))
 
+test("a deferred item is neither open nor done, and is shown apart", () => {
+  const md = canvas().replace("- [ ] task 1", "- [~] task 1")
+  const block = canvasBlock("/x/canvas.md", md, 8000)
+  assert.match(block, /## Open items \(1 open, 1 deferred\)/)
+  assert.match(block, /Deferred — not open, not done/)
+  assert.match(block, /- task 1/)
+})
+
+test("an all-deferred canvas reads as zero open", () => {
+  const md = canvas(1).replace("- [ ] task 1", "- [~] task 1")
+  const block = canvasBlock("/x/canvas.md", md, 8000)
+  assert.match(block, /## Open items \(0 open, 1 deferred\)/)
+})
+
+test("a canvas with no deferred items gets no deferred section", () => {
+  assert.doesNotMatch(canvasBlock("/x/canvas.md", canvas(), 8000), /Deferred —/)
+})
+
+test("the block tells the model not to talk in ids", () => {
+  const block = canvasBlock("/x/canvas.md", canvas(), 8000)
+  assert.match(block, /Never use them in a reply to the user/)
+})
+
 test("a canvas that fits gets no partial-view line", () => {
   const block = canvasBlock("/x/canvas.md", canvas(), 8000)
   assert.equal(partial(block), undefined)

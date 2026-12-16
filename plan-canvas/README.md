@@ -95,6 +95,49 @@ or changing the `bind` in `tui.tsx` to a single key such as `alt+p`.
 - Orphaned directories from sessions deleted while the server was down are not
   swept; remove them by hand.
 
+## Writing the canvas
+
+The model maintains the file with the `plan_edit` tool rather than `write`/`edit`:
+
+```
+plan_edit { edits: [{ op: "add_item", text: "wire the retry" }] }
+plan_edit { edits: [{ op: "set_item", id: "i3", done: true }] }
+```
+
+Ops are `set_goal`, `set_next`, `add_item`, `set_item`, `decide`. IDs are
+assigned when omitted (`i4`, `d2`), and writes are serialized per session, so
+two calls in one turn cannot lose each other's update. There is no read op on
+purpose: the injected view is already the read path, so a read tool would only
+pay for the same bytes twice.
+
+Items have three states. `set_item` takes `done: true` for finished work and
+`deferred: true` to park an item:
+
+```
+plan_edit { edits: [{ op: "set_item", id: "i2", deferred: true }] }
+```
+
+A deferred item stays visible in the plan but counts as neither open nor done,
+so it cannot trip the idle nudge and a parked plan stops looking unfinished.
+Use it for work the user explicitly sets aside; `done` would claim work that
+never happened.
+
+Editing the file by hand still works. The view parses by heading prefix and the
+writer rewrites headings to their canonical names on the next edit.
+
+## Idle nudge
+
+When a session goes idle with open items whose set changed since the last
+nudge, the plugin adds one synthetic message naming the count and asks the
+model to either continue or stop with a reason. It never blocks: a model that
+cannot proceed says why and the session ends normally.
+
+The comparison is against the open-item set, not the file's write time. A
+decision-only edit rewrites the file without changing what is open, so it does
+not re-arm the nudge. Deferred items are ignored for the same reason. A session
+whose subagents are still running is not nudged; the hook runs again when they
+finish.
+
 ## RPC
 
 The panel reads through a small RPC contract (`rpc.ts`) instead of the

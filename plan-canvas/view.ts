@@ -5,7 +5,10 @@
 
 export const DEFAULT_MAX_BYTES = 8000
 export const MAX_OPEN_ITEMS = 20
-export const MAX_DECISIONS = 3
+// A canvas accumulates decisions as work progresses; the injected view only
+// needs enough of them to explain current choices. Ten covers a normal plan's
+// active reasoning before the coverage line starts withholding.
+export const MAX_DECISIONS = 10
 export const READ_MORE = "read the file for the rest"
 
 // Lines under a "## <name>" heading, stopping at the next heading. Matching by
@@ -32,24 +35,49 @@ function paragraph(lines: string[], max: number): { text: string; cut: boolean }
   return { text: `${text.slice(0, max).trimEnd()}… (${READ_MORE})`, cut: true }
 }
 
-function openItems(md: string): { open: string[]; done: number } {
+// Three states, not two. `[~]` is deferred: real work that is deliberately not
+// being done now. It must not count as open, or a parked item nags the session
+// forever, and it must not count as done, or the canvas claims work that never
+// happened. It stays visible so the decision to park it is reviewable.
+function openItems(md: string): { open: string[]; done: number; deferred: string[] } {
   const open: string[] = []
+  const deferred: string[] = []
   let done = 0
   for (const line of section(md, "items")) {
-    const match = line.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*\S)\s*$/)
+    const match = line.match(/^\s*[-*]\s+\[([ xX~])\]\s+(.*\S)\s*$/)
     if (!match) continue
     if (match[1] === " ") open.push(match[2])
+    else if (match[1] === "~") deferred.push(match[2])
     else done += 1
   }
-  return { open, done }
+  return { open, done, deferred }
 }
 
 // Newest last in the file, so the newest MAX_DECISIONS are kept; the count of
 // what was dropped drives the coverage line.
+//
+// A decision can wrap across lines (the file is hand-edited and the model's
+// writer indents continuations). A bullet joins with the indented lines after
+// it, so a wrapped decision is injected whole instead of ending mid-sentence.
 function decisions(md: string): { kept: string[]; total: number; clipped: boolean } {
-  const all = section(md, "decisions")
-    .map((line) => line.match(/^\s*[-*]\s+(.*\S)\s*$/)?.[1])
-    .filter((value): value is string => value !== undefined)
+  const all: string[] = []
+  let current: string | undefined
+  const flush = () => {
+    if (current !== undefined) all.push(current.replace(/\s+/g, " ").trim())
+    current = undefined
+  }
+  for (const line of section(md, "decisions")) {
+    const bullet = line.match(/^\s*[-*]\s+(.*\S)\s*$/)
+    if (bullet) {
+      flush()
+      current = bullet[1]
+      continue
+    }
+    // A blank line ends the bullet; an indented line continues it.
+    if (current !== undefined && /^\s+\S/.test(line)) current += ` ${line.trim()}`
+    else if (line.trim() === "") flush()
+  }
+  flush()
   let clipped = false
   const kept = all.slice(-MAX_DECISIONS).map((value) => {
     if (value.length <= 300) return value
@@ -82,7 +110,7 @@ export function coverage(notes: string[]): string {
 export function canvasBlock(file: string, md: string, maxBytes: number): string {
   const goal = paragraph(section(md, "goal"), 400)
   const next = paragraph(section(md, "next move"), 300)
-  const { open, done } = openItems(md)
+  const { open, done, deferred } = openItems(md)
   const recent = decisions(md)
   const notes: string[] = []
 
@@ -101,16 +129,33 @@ export function canvasBlock(file: string, md: string, maxBytes: number): string 
     "",
     "This session has an always-on plan canvas. Reading and updating it is a standing request from the user, so it overrides any earlier instruction that plan files are only written when asked. Treat the file as authoritative over this conversation, and update it when a decision changes rather than only at the end. If you delegate, give subagents this path.",
     "",
+    // The ids exist so the model can address an item in a tool call, not so it
+    // can talk in them. Without this line a reply reads "i6 is deferred, see
+    // d14", which costs the user a lookup for something they never asked to
+    // track.
+    "The `iN` / `dN` ids below are addresses for plan_edit calls and for this file. Never use them in a reply to the user. When you report progress, say what the item actually is and what changed, in the user's own terms: \"subagent handoff is parked for later\", not \"i6 is deferred\".",
+    "",
   ]
   const headerEnd = lines.length
 
   if (goal.text) lines.push("## Goal", goal.text, "")
   if (next.text) lines.push("## Next move", next.text, "")
-  if (open.length > 0) {
-    const counts = done > 0 ? `${open.length} open, ${done} done` : `${open.length} open`
-    lines.push(`## Open items (${counts})`)
-    for (const item of open.slice(0, MAX_OPEN_ITEMS)) lines.push(`- ${item}`)
-    if (open.length > MAX_OPEN_ITEMS) lines.push(`- … ${open.length - MAX_OPEN_ITEMS} more; ${READ_MORE}`)
+  if (open.length > 0 || deferred.length > 0) {
+    // Deferred counts are shown only when they exist, so a normal canvas stays
+    // uncluttered. The nudge ignores them; this line is the human-facing record.
+    const parts = [`${open.length} open`]
+    if (done > 0) parts.push(`${done} done`)
+    if (deferred.length > 0) parts.push(`${deferred.length} deferred`)
+    if (open.length > 0) {
+      lines.push(`## Open items (${parts.join(", ")})`)
+      for (const item of open.slice(0, MAX_OPEN_ITEMS)) lines.push(`- ${item}`)
+      if (open.length > MAX_OPEN_ITEMS) lines.push(`- … ${open.length - MAX_OPEN_ITEMS} more; ${READ_MORE}`)
+    }
+    if (deferred.length > 0) {
+      if (open.length === 0) lines.push(`## Open items (${parts.join(", ")})`)
+      lines.push("", "Deferred — not open, not done, excluded from completion checks:")
+      for (const item of deferred) lines.push(`- ${item}`)
+    }
     lines.push("")
   }
   if (recent.kept.length > 0) {
@@ -149,10 +194,12 @@ export function missingBlock(file: string, maxBytes: number): string {
     "the single next step",
     "## Items",
     "- [ ] `i1` — concrete task",
+    "- [~] `i2` — deferred task (parked: not open, not done)",
     "## Decisions",
     "- `d1` — decision and why",
     "",
     "Keep it current as decisions change. This is the user's standing request to use the plan directory.",
+    "Use `[~]` for work the user parks: it stays visible but no longer counts as open.",
     "</system-reminder>",
   ].join("\n")
   return clamp(block, maxBytes) ?? block

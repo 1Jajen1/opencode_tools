@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["*/index.ts", "*/rpc.ts", "*/tui.ts", "*/tui.tsx", "*/view.ts", "*/panel-theme.ts", "test/*.ts"]
+  "include": ["*/index.ts", "*/rpc.ts", "*/tui.ts", "*/tui.tsx", "*/view.ts", "*/writer.ts", "*/panel-theme.ts", "test/*.ts"]
 }
