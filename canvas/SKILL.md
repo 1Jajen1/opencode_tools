@@ -8,7 +8,8 @@ description: Write findings, reports, comparisons, or diagrams as a browsable ma
 A canvas is an ordinary markdown file in the session's canvas directory. The
 TUI lists every canvas in the session's sidebar under **Canvas** and opens one
 in a read-only panel with `<leader>p` or `/canvas`. The panel renders markdown
-and draws ` ```mermaid ` fences as real diagrams.
+and draws ` ```mermaid ` fences as diagrams itself; chat draws them through
+OpenCode's own renderer, possibly with a different style.
 
 Nothing about it is a special format: create and edit the files with your normal
 write/edit tools. The only thing that makes a file a canvas is living in the
@@ -70,9 +71,11 @@ becomes one `##` section per area. Keep it tight: a canvas is read on screen,
 so short paragraphs, tables instead of bulleted prose, and diagrams for anything
 with three or more moving parts.
 
-Mermaid is plain mermaid - no styling directives, no HTML labels. A fence the
-renderer rejects falls back to showing raw source, which is worse than the
-table you would have written.
+Mermaid is plain mermaid - no styling directives, no HTML labels. The panel
+draws flowcharts, sequence, state, class, ER, xychart, gantt, git graph and
+timeline fences; anything else falls back to showing raw source, which is worse
+than the table you would have written. Frontmatter lines such as `padding-x: 2`
+or `ascii: true` tune the types drawn by the engine.
 
 ```mermaid
 graph LR

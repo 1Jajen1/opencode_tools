@@ -15,7 +15,8 @@ import { Plugin, usePlugin } from "@opencode/plugin/tui"
 import { SyntaxStyle } from "@opentui/core"
 import { join } from "node:path"
 import { homedir } from "node:os"
-import { createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { markdownBlockRenderer } from "../canvas-kit/mermaid.ts"
 import { canvasSummary, pushSummary } from "../canvas-kit/summary.ts"
 import type { Summary } from "../canvas-kit/summary.ts"
 import { markdownTheme } from "./panel-theme"
@@ -355,6 +356,23 @@ function Panel(props: { sessionID?: string; path: () => string }) {
   // subset that matters for a prose canvas from the live theme tokens.
   const syntax = SyntaxStyle.fromTheme(markdownTheme(context.theme), context.renderer.nativeScene)
   onCleanup(() => syntax.destroy())
+  // The panel draws its own diagrams: OpenCode's mermaid renderer only reaches
+  // the views the host builds, never a plugin's <markdown>. The shared renderer
+  // keeps a fence a fence: a mermaid one becomes a diagram, every other block
+  // still comes back as a code block.
+  //
+  // The palette is read here, not in the renderer, because only the panel sees
+  // the theme. It is read through a memo because this body runs once per panel:
+  // a plain value would keep the colours of the theme that was active when the
+  // panel opened, and a switch of theme would leave the diagrams behind.
+  const diagrams = createMemo(() =>
+    markdownBlockRenderer({
+      label: context.theme.text.base,
+      border: context.theme.text.muted,
+      line: context.theme.markdown.link,
+      accent: context.theme.markdown.heading,
+    }),
+  )
   const [content, setContent] = createSignal<string | null | undefined>(undefined)
   const [file, setFile] = createSignal("")
   const [error, setError] = createSignal("")
@@ -520,7 +538,12 @@ function Panel(props: { sessionID?: string; path: () => string }) {
       >
         <scrollbox flexGrow={1} contentOptions={{ minHeight: 0 }} verticalScrollbarOptions={{ visible: true }}>
           <box paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1}>
-            <markdown content={content() ?? ""} fg={context.theme.markdown.text} syntaxStyle={syntax} />
+            <markdown
+              content={content() ?? ""}
+              fg={context.theme.markdown.text}
+              syntaxStyle={syntax}
+              renderBlock={diagrams()}
+            />
           </box>
         </scrollbox>
       </Show>
