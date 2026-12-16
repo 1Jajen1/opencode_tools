@@ -127,10 +127,10 @@ phrase.
 ## Goal
 ## Next move
 ## Items
-- [ ] i1 · concrete task
-- [x] i2 · finished task
+- [ ] `i1` — concrete task
+- [x] `i2` — finished task
 ## Decisions
-- d1 · decision and why
+- `d1` — decision and why
 ```
 
 ## Verify

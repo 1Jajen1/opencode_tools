@@ -82,6 +82,14 @@ test("clamp returns undefined when the text fits", () => {
   assert.match(clamp("x".repeat(200), 100) ?? "", /view cut at 100 bytes/)
 })
 
+test("missingBlock's template uses code-span IDs and an em dash", () => {
+  const block = missingBlock("/x/canvas.md", 8000)
+  assert.match(block, /- \[ \] `i1` — concrete task/)
+  assert.match(block, /- `d1` — decision/)
+  // The old middle-dot form read as prose and must not come back.
+  assert.doesNotMatch(block, /i1 · |d1 · /)
+})
+
 test("missingBlock names the file and stays wrapped", () => {
   const block = missingBlock("/x/canvas.md", 8000)
   assert.match(block, /File: \/x\/canvas\.md/)
